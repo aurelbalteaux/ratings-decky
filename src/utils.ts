@@ -1,5 +1,8 @@
+const ARTICLES = new Set(['the', 'a', 'an'])
+
 // Normalizes a game name for comparison: strips accents, trademark symbols and
-// apostrophes, turns any other punctuation into a word break, and lowercases.
+// apostrophes, turns any other punctuation into a word break, drops articles
+// ("the", "a", "an"), and lowercases.
 // "NieR:Automata™" and "Nier: Automata" both become "nier automata".
 export function sanitizeName(name: string): string {
   return name
@@ -10,6 +13,11 @@ export function sanitizeName(name: string): string {
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase()
+    .split(' ')
+    // Articles are dropped: OpenCritic lists Steam's "...: Maiden of Black Water" as
+    // "...: Maiden of the Black Water"
+    .filter((word, _, words) => !ARTICLES.has(word) || words.every((w) => ARTICLES.has(w)))
+    .join(' ')
 }
 
 // Edition/re-release suffixes that Steam often appends but review sites list
@@ -30,9 +38,29 @@ export function searchQuery(name: string): string {
 }
 
 // Names to try, in order: the full Steam name, then without its edition suffix.
+// Steam lists some games under both regional titles: "FATAL FRAME / PROJECT ZERO:
+// Maiden of Black Water". Review sites use one: "Fatal Frame: Maiden of Black Water".
+// Returns each title on its own (the slash needs spaces, so "Fate/stay night" is kept).
+export function splitRegionalTitles(name: string): string[] {
+  const colon = name.indexOf(':')
+  const head = colon >= 0 ? name.slice(0, colon) : name
+  const tail = colon >= 0 ? name.slice(colon) : ''
+  const titles = head.split(/\s+\/\s+/)
+  return titles.length > 1 ? titles.map((t) => `${t.trim()}${tail}`) : []
+}
+
+// Names to try, in order: the full Steam name, each regional title on its own,
+// then each of those without an edition suffix.
 export function nameCandidates(name: string): string[] {
-  const base = stripEdition(name)
-  return base && sanitizeName(base) !== sanitizeName(name) ? [name, base] : [name]
+  const names = [name, ...splitRegionalTitles(name)]
+  const all = [...names, ...names.map(stripEdition).filter((n): n is string => n !== null)]
+  const seen = new Set<string>()
+  return all.filter((n) => {
+    const key = sanitizeName(n)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
 }
 
 // Re-releases that review sites list separately but Steam may sell under the plain

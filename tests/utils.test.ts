@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sanitizeName, stripEdition, searchQuery, nameCandidates, pickMatch, isRerelease, isNearMatch } from '../src/utils'
+import { sanitizeName, splitRegionalTitles, stripEdition, searchQuery, nameCandidates, pickMatch, isRerelease, isNearMatch } from '../src/utils'
 
 describe('sanitizeName', () => {
   it('lowercases the input', () => {
@@ -7,7 +7,7 @@ describe('sanitizeName', () => {
   })
 
   it('removes symbols and punctuation', () => {
-    expect(sanitizeName('Elden Ring: Shadow of the Erdtree')).toBe('elden ring shadow of the erdtree')
+    expect(sanitizeName('Elden Ring: Shadow of the Erdtree')).toBe('elden ring shadow of erdtree')
   })
 
   it('collapses multiple spaces into one', () => {
@@ -184,5 +184,43 @@ describe('isNearMatch', () => {
     ['Eiyuden Chronicles: Hundred Hero', 'Eiyuden Chronicle: Hundred Heroes', false],
   ])('%s vs %s -> %s', (result, name, expected) => {
     expect(isNearMatch(result, name)).toBe(expected)
+  })
+})
+
+describe('sanitizeName (articles)', () => {
+  it('ignores "the", "a" and "an"', () => {
+    expect(sanitizeName('Fatal Frame: Maiden of the Black Water')).toBe(sanitizeName('Fatal Frame: Maiden of Black Water'))
+    expect(sanitizeName('A Plague Tale: Innocence')).toBe('plague tale innocence')
+  })
+
+  it('keeps a title made only of articles', () => {
+    expect(sanitizeName('The')).toBe('the')
+  })
+})
+
+describe('splitRegionalTitles', () => {
+  it('splits "A / B: Subtitle" into each regional title', () => {
+    expect(splitRegionalTitles('FATAL FRAME / PROJECT ZERO: Maiden of Black Water')).toEqual([
+      'FATAL FRAME: Maiden of Black Water',
+      'PROJECT ZERO: Maiden of Black Water',
+    ])
+  })
+
+  it('leaves a slash without spaces alone', () => {
+    expect(splitRegionalTitles('Fate/stay night REMASTERED')).toEqual([])
+  })
+
+  it('returns nothing when there is no slash', () => {
+    expect(splitRegionalTitles('Hades')).toEqual([])
+  })
+})
+
+describe('nameCandidates (regional titles)', () => {
+  it('tries the full name, then each regional title', () => {
+    expect(nameCandidates('FATAL FRAME / PROJECT ZERO: Maiden of Black Water')).toEqual([
+      'FATAL FRAME / PROJECT ZERO: Maiden of Black Water',
+      'FATAL FRAME: Maiden of Black Water',
+      'PROJECT ZERO: Maiden of Black Water',
+    ])
   })
 })
