@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sanitizeName, stripEdition, searchQuery, nameCandidates, pickMatch } from '../src/utils'
+import { sanitizeName, stripEdition, searchQuery, nameCandidates, pickMatch, isRerelease } from '../src/utils'
 
 describe('sanitizeName', () => {
   it('lowercases the input', () => {
@@ -117,5 +117,52 @@ describe('pickMatch', () => {
 
   it('returns null when nothing matches', () => {
     expect(pickMatch([{ name: 'Resident Evil 5' }], 'Resident Evil 4', 2023, byName)).toBeNull()
+  })
+})
+
+describe('isRerelease', () => {
+  it.each([
+    ['Final Fantasy VI Pixel Remaster', true],
+    ['FINAL FANTASY VI REMASTERED', true],
+    ['Final Fantasy VI HD', true],
+    ['Final Fantasy VI Remake', false],
+    ['Final Fantasy VII', false],
+    ['Final Fantasy VI', false],
+  ])('%s -> %s', (result, expected) => {
+    expect(isRerelease(result, 'FINAL FANTASY VI')).toBe(expected)
+  })
+})
+
+describe('pickMatch (re-releases)', () => {
+  const byName = (r: { name: string }) => r.name
+  const byYear = (r: { year?: number }) => r.year
+
+  it('picks the Pixel Remaster when it matches the Steam year and the plain entry does not', () => {
+    const results = [
+      { name: 'Final Fantasy VI', year: 2007 },
+      { name: 'Final Fantasy VI Pixel Remaster', year: 2022 },
+    ]
+    expect(pickMatch(results, 'FINAL FANTASY VI', 2022, byName, byYear)?.name).toBe('Final Fantasy VI Pixel Remaster')
+  })
+
+  it('keeps the plain entry when its year matches Steam (original PC port)', () => {
+    const results = [
+      { name: 'Final Fantasy VII', year: 2013 },
+      { name: 'Final Fantasy VII Remastered', year: 2014 },
+    ]
+    expect(pickMatch(results, 'Final Fantasy VII', 2013, byName, byYear)?.name).toBe('Final Fantasy VII')
+  })
+
+  it('keeps the plain entry when the re-release year does not match Steam either', () => {
+    const results = [
+      { name: 'Final Fantasy VIII', year: 1999 },
+      { name: 'Final Fantasy VIII Remastered', year: 2019 },
+    ]
+    expect(pickMatch(results, 'Final Fantasy VIII', 2013, byName, byYear)?.name).toBe('Final Fantasy VIII')
+  })
+
+  it('never picks a re-release without year information', () => {
+    const results = [{ name: 'Final Fantasy VI' }, { name: 'Final Fantasy VI Pixel Remaster' }]
+    expect(pickMatch(results, 'FINAL FANTASY VI', 2022, byName)?.name).toBe('Final Fantasy VI')
   })
 })

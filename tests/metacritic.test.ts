@@ -243,4 +243,18 @@ describe('strDist via fetchMetacriticFallback', () => {
     expect(result.score).toBe(93)
     expect(result.url).toBe('https://www.metacritic.com/game/remade-game/')
   })
+
+  it('picks the Pixel Remaster over the older same-named game (FINAL FANTASY VI)', async () => {
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ '1173820': { success: true, data: { name: 'FINAL FANTASY VI', release_date: { date: '23 Feb, 2022' } } } })
+    )
+    mockFetch.mockResolvedValueOnce(makeResponse({ data: { items: [
+      { type: 'game-title', title: 'Final Fantasy VI Pixel Remaster', premiereYear: 2022, criticScoreSummary: { score: 87 }, slug: 'final-fantasy-vi-pixel-remaster' },
+      { type: 'game-title', title: 'Final Fantasy VI', premiereYear: 2007, criticScoreSummary: { score: 92 }, slug: 'final-fantasy-vi' },
+    ] } }))
+
+    const result = await fetchMetacriticRating('1173820')
+    expect(result.score).toBe(87)
+    expect(result.url).toBe('https://www.metacritic.com/game/final-fantasy-vi-pixel-remaster/')
+  })
 })

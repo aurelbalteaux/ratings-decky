@@ -35,13 +35,32 @@ export function nameCandidates(name: string): string[] {
   return base && sanitizeName(base) !== sanitizeName(name) ? [name, base] : [name]
 }
 
+// Re-releases that review sites list separately but Steam may sell under the plain
+// title: Steam's 2022 "FINAL FANTASY VI" is the "Final Fantasy VI Pixel Remaster".
+// "Remake" is deliberately absent: a remake is a different game (FF VII vs FF VII Remake).
+const RERELEASE_SUFFIX = /^(?:pixel remaster|remaster(?:ed)?|hd(?: remaster(?:ed)?)?)$/
+
+// True when `resultName` is `name` plus a re-release suffix ("... Pixel Remaster").
+export function isRerelease(resultName: string, name: string): boolean {
+  const result = sanitizeName(resultName)
+  const base = sanitizeName(name)
+  return result.startsWith(base + ' ') && RERELEASE_SUFFIX.test(result.slice(base.length + 1))
+}
+
+export const nearYear = (a: number | null | undefined, b: number) =>
+  typeof a === 'number' && Math.abs(a - b) <= 1
+
 // Picks the search result for `name`, preferring the same release as on Steam.
-// Remakes often share the original's title, and review sites tell them apart
-// by year: Steam's 2023 "Resident Evil 4" is OpenCritic's "Resident Evil 4 (2023)",
-// not its older "Resident Evil 4". Order of preference:
+// Review sites tell same-titled releases apart by year or by a suffix:
+// Steam's 2023 "Resident Evil 4" is OpenCritic's "Resident Evil 4 (2023)", and
+// Steam's 2022 "FINAL FANTASY VI" is the "Final Fantasy VI Pixel Remaster".
+// Order of preference:
 //   1. a result named "<name> (<year>)"
-//   2. an exact-name result whose own release year (if known) is <year>
-//   3. the first exact-name result
+//   2. an exact-name result released within a year of <year>
+//   3. a re-release ("<name> Pixel Remaster") released within a year of <year>
+//   4. the first exact-name result
+// Steps 2-3 need `getYear`; a re-release is never picked without that year evidence,
+// so PC ports released years after the console version still match by name.
 export function pickMatch<T>(
   results: T[],
   name: string,
@@ -57,8 +76,10 @@ export function pickMatch<T>(
   }
   const exact = results.filter((r) => sanitizeName(getName(r)) === target)
   if (year !== null && getYear) {
-    const sameYear = exact.find((r) => getYear(r) === year)
+    const sameYear = exact.find((r) => nearYear(getYear(r), year))
     if (sameYear) return sameYear
+    const rerelease = results.find((r) => isRerelease(getName(r), name) && nearYear(getYear(r), year))
+    if (rerelease) return rerelease
   }
   return exact[0] ?? null
 }

@@ -196,4 +196,55 @@ describe('fetchOpencriticRating', () => {
     expect(result.score).toBe(92)
     expect(mockFetch.mock.calls[2][0]).toBe('https://api.opencritic.com/api/game/14200')
   })
+
+  it('finds the Pixel Remaster when the plain-title entry is years older than the Steam release (FINAL FANTASY VI)', async () => {
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ '1173820': { data: { name: 'FINAL FANTASY VI', release_date: { date: '23 Feb, 2022' } } } })
+    )
+    // Plain search: OpenCritic does not list the Pixel Remaster here
+    mockFetch.mockResolvedValueOnce(makeResponse([
+      { id: 100, name: 'Final Fantasy VI', dist: 0, relation: 'game' },
+      { id: 101, name: 'Final Fantasy VII', dist: 0.17, relation: 'game' },
+    ]))
+    mockFetch.mockResolvedValueOnce(makeResponse({ firstReleaseDate: '2015-12-16T00:00:00.000Z', topCriticScore: -1, url: '/game/100/ff6' }))
+    // "<name> Remaster" search
+    mockFetch.mockResolvedValueOnce(makeResponse([
+      { id: 200, name: 'Final Fantasy VI Pixel Remaster', dist: 0, relation: 'game' },
+      { id: 201, name: 'Final Fantasy V Pixel Remaster', dist: 0.09, relation: 'game' },
+    ]))
+    mockFetch.mockResolvedValueOnce(makeResponse({
+      firstReleaseDate: '2022-02-23T00:00:00.000Z', topCriticScore: 86.2,
+      url: 'https://opencritic.com/game/200/final-fantasy-vi-pixel-remaster',
+    }))
+
+    const result = await fetchOpencriticRating('1173820')
+    expect(result.score).toBe(86)
+    expect(result.url).toBe('https://opencritic.com/game/200/final-fantasy-vi-pixel-remaster')
+    expect(mockFetch.mock.calls[3][0]).toBe(
+      'https://api.opencritic.com/api/meta/search?criteria=FINAL%20FANTASY%20VI%20Remaster'
+    )
+  })
+
+  it('keeps the plain-title entry when no re-release matches the Steam year (later PC port)', async () => {
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ '39150': { data: { name: 'FINAL FANTASY VIII', release_date: { date: '5 Dec, 2013' } } } })
+    )
+    mockFetch.mockResolvedValueOnce(makeResponse([{ id: 300, name: 'Final Fantasy VIII', dist: 0, relation: 'game' }]))
+    mockFetch.mockResolvedValueOnce(makeResponse({ firstReleaseDate: '1999-02-11T00:00:00.000Z', topCriticScore: 90, url: '/game/300/ff8' }))
+    mockFetch.mockResolvedValueOnce(makeResponse([{ id: 301, name: 'Final Fantasy VIII Remastered', dist: 0, relation: 'game' }]))
+    mockFetch.mockResolvedValueOnce(makeResponse({ firstReleaseDate: '2019-09-03T00:00:00.000Z', topCriticScore: 81, url: '/game/301/ff8r' }))
+
+    const result = await fetchOpencriticRating('39150')
+    expect(result.score).toBe(90)
+  })
+
+  it('makes no extra requests when the years line up', async () => {
+    mockFetch.mockResolvedValueOnce(makeResponse({ '50': { data: { name: 'Hades', release_date: { date: '17 Sep, 2020' } } } }))
+    mockFetch.mockResolvedValueOnce(makeResponse([{ id: 5, name: 'Hades', dist: 0, relation: 'game' }]))
+    mockFetch.mockResolvedValueOnce(makeResponse({ firstReleaseDate: '2020-09-17T00:00:00.000Z', topCriticScore: 93, url: '/game/5/hades' }))
+
+    const result = await fetchOpencriticRating('50')
+    expect(result.score).toBe(93)
+    expect(mockFetch).toHaveBeenCalledTimes(3)
+  })
 })
