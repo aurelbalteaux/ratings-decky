@@ -1,23 +1,30 @@
 import { fetchNoCors } from '@decky/api'
 import { RatingResult } from './types'
-import { sanitizeName } from '../utils'
+import { sanitizeName, nameCandidates, searchQuery } from '../utils'
 import { getCached, setCache } from '../cache'
 import { fetchSteamGameName } from './steamApi'
+
+async function searchMetacritic(name: string): Promise<any | null> {
+  const encoded = encodeURIComponent(searchQuery(name))
+  const resp = await fetchNoCors(
+    `https://backend.metacritic.com/finder/metacritic/autosuggest/${encoded}`,
+    { method: 'GET' }
+  )
+  const data = await resp.json()
+  const items: any[] = data?.data?.items ?? []
+  const normalizedName = sanitizeName(name)
+  return items.find((i: any) => i.type === 'game-title' && sanitizeName(i.title ?? '') === normalizedName) ?? null
+}
 
 async function fetchMetacriticFallback(gameName: string): Promise<RatingResult | null> {
   const fallbackUrl = 'https://www.metacritic.com/'
   try {
-    const encoded = encodeURIComponent(gameName)
-    const resp = await fetchNoCors(
-      `https://backend.metacritic.com/finder/metacritic/autosuggest/${encoded}`,
-      { method: 'GET' }
-    )
-    const data = await resp.json()
-    const items: any[] = data?.data?.items ?? []
-    const games = items.filter((i: any) => i.type === 'game-title')
-    if (!games.length) return null
-    const normalizedName = sanitizeName(gameName)
-    const best = games.find((i: any) => sanitizeName(i.title ?? '') === normalizedName)
+    // Try the full Steam name first, then without an edition suffix ("- GOTY Edition").
+    let best: any | null = null
+    for (const candidate of nameCandidates(gameName)) {
+      best = await searchMetacritic(candidate)
+      if (best) break
+    }
     if (!best) return null
     const rawScore = best?.criticScoreSummary?.score
     const score: number | null = (rawScore !== null && rawScore !== undefined && rawScore > 0) ? rawScore : null

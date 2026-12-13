@@ -41,6 +41,13 @@ describe('fetchSteamGameName', () => {
     expect(name).toBeNull()
   })
 
+  it('retries after a failed request instead of caching the failure', async () => {
+    mockFetch.mockRejectedValueOnce(new Error('429'))
+    expect(await fetchSteamGameName('222')).toBeNull()
+    mockFetch.mockResolvedValueOnce(makeResponse({ '222': { data: { name: 'Retry Game' } } }))
+    expect(await fetchSteamGameName('222')).toBe('Retry Game')
+  })
+
   it('uses the correct Steam appdetails URL with filters=basic', async () => {
     mockFetch.mockResolvedValueOnce(makeResponse({ '440': { data: { name: 'Team Fortress 2' } } }))
     await fetchSteamGameName('440')
@@ -60,8 +67,8 @@ describe('fetchSteamGameName', () => {
     expect(second).toBe(first)
   })
 
-  it('caches a null result and does not retry on subsequent calls', async () => {
-    mockFetch.mockRejectedValueOnce(new Error('Timeout'))
+  it('caches a not-found result and does not retry on subsequent calls', async () => {
+    mockFetch.mockResolvedValueOnce(makeResponse({ '222': { success: false } }))
     await fetchSteamGameName('222')
     await fetchSteamGameName('222')
     expect(mockFetch).toHaveBeenCalledTimes(1)

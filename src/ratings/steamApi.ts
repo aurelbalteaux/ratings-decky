@@ -30,7 +30,7 @@ export async function fetchSteamGameName(appId: string): Promise<string | null> 
       gameNameCache.set(appId, name)
       return name
     } catch {
-      gameNameCache.set(appId, null)
+      // Don't cache failures (e.g. Steam rate-limiting): a later visit should retry.
       return null
     } finally {
       inFlight.delete(appId)

@@ -204,4 +204,29 @@ describe('strDist via fetchMetacriticFallback', () => {
     // Both have same dist, so the first matching result wins (reduce keeps prev when equal)
     expect(result.score).toBe(93)
   })
+
+  it('strips a trailing "?" from the fallback search query', async () => {
+    mockFetch.mockResolvedValueOnce(makeResponse({ '1697700': { success: true, data: { name: "Who's Lila?" } } }))
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ data: { items: [{ type: 'game-title', title: "Who's Lila?", criticScoreSummary: { score: 80 }, slug: 'whos-lila' }] } })
+    )
+
+    const result = await fetchMetacriticRating('1697700')
+    expect(result.score).toBe(80)
+    expect(mockFetch.mock.calls[1][0]).toBe(
+      "https://backend.metacritic.com/finder/metacritic/autosuggest/Who's%20Lila"
+    )
+  })
+
+  it('retries the fallback without the edition suffix', async () => {
+    mockFetch.mockResolvedValueOnce(makeResponse({ '900': { success: true, data: { name: 'Sekiro™: Shadows Die Twice - GOTY Edition' } } }))
+    mockFetch.mockResolvedValueOnce(makeResponse({ data: { items: [] } }))
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ data: { items: [{ type: 'game-title', title: 'Sekiro: Shadows Die Twice', criticScoreSummary: { score: 88 }, slug: 'sekiro-shadows-die-twice' }] } })
+    )
+
+    const result = await fetchMetacriticRating('900')
+    expect(result.score).toBe(88)
+    expect(result.url).toBe('https://www.metacritic.com/game/sekiro-shadows-die-twice/')
+  })
 })

@@ -155,4 +155,29 @@ describe('fetchOpencriticRating', () => {
       expect(args[1]?.headers?.Authorization).toMatch(/^Bearer /)
     })
   })
+
+  it('matches names that differ only in punctuation and trademark symbols', async () => {
+    mockFetch.mockResolvedValueOnce(makeResponse({ '524220': { data: { name: 'NieR:Automata™' } } }))
+    mockFetch.mockResolvedValueOnce(makeResponse([{ id: 4321, name: 'Nier: Automata', dist: 0, relation: 'game' }]))
+    mockFetch.mockResolvedValueOnce(makeResponse({ topCriticScore: 87.6, url: '/game/4321/nier-automata' }))
+
+    const result = await fetchOpencriticRating('524220')
+    expect(result.score).toBe(88)
+    expect(mockFetch.mock.calls[1][0]).toBe(
+      'https://api.opencritic.com/api/meta/search?criteria=NieR%3AAutomata'
+    )
+  })
+
+  it('retries without the edition suffix when the full name has no match', async () => {
+    mockFetch.mockResolvedValueOnce(makeResponse({ '814380': { data: { name: 'Sekiro™: Shadows Die Twice - GOTY Edition' } } }))
+    mockFetch.mockResolvedValueOnce(makeResponse([{ id: 1, name: 'Sekiro: Shadows Die Twice', dist: 0.4, relation: 'game' }]))
+    mockFetch.mockResolvedValueOnce(makeResponse([{ id: 7000, name: 'Sekiro: Shadows Die Twice', dist: 0, relation: 'game' }]))
+    mockFetch.mockResolvedValueOnce(makeResponse({ topCriticScore: 90, url: '/game/7000/sekiro' }))
+
+    const result = await fetchOpencriticRating('814380')
+    expect(result.score).toBe(90)
+    expect(mockFetch.mock.calls[2][0]).toBe(
+      'https://api.opencritic.com/api/meta/search?criteria=Sekiro%3A%20Shadows%20Die%20Twice'
+    )
+  })
 })

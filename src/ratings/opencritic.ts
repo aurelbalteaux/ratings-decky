@@ -1,6 +1,6 @@
 import { fetchNoCors } from '@decky/api'
 import { RatingResult } from './types'
-import { sanitizeName } from '../utils'
+import { sanitizeName, nameCandidates, searchQuery } from '../utils'
 import { getCached, setCache } from '../cache'
 import { fetchSteamGameName } from './steamApi'
 
@@ -22,13 +22,19 @@ export async function fetchOpencriticRating(appId: string): Promise<RatingResult
     const gameName = await fetchSteamGameName(appId)
     if (!gameName) return { ...fallback, error: 'Could not resolve game name from Steam' }
 
-    // Step 2: search OpenCritic by name, keep only exact name matches
-    const searchResults: { id: number; name: string; dist: number; relation: string }[] =
-      await ocFetch(`https://api.opencritic.com/api/meta/search?criteria=${encodeURIComponent(gameName)}`)
-    const normalizedGameName = sanitizeName(gameName)
-    const gameMatches = searchResults.filter(
-      (r) => r.relation === 'game' && sanitizeName(r.name) === normalizedGameName
-    )
+    // Step 2: search OpenCritic by name, keep only exact name matches.
+    // Try the full Steam name first, then without an edition suffix ("- GOTY Edition").
+    type SearchResult = { id: number; name: string; dist: number; relation: string }
+    let gameMatches: SearchResult[] = []
+    for (const candidate of nameCandidates(gameName)) {
+      const searchResults: SearchResult[] =
+        await ocFetch(`https://api.opencritic.com/api/meta/search?criteria=${encodeURIComponent(searchQuery(candidate))}`)
+      const normalized = sanitizeName(candidate)
+      gameMatches = (searchResults ?? []).filter(
+        (r) => r.relation === 'game' && sanitizeName(r.name) === normalized
+      )
+      if (gameMatches.length) break
+    }
     if (!gameMatches.length) return { ...fallback, error: 'Not found on OpenCritic' }
 
     // Pick closest name match by lowest dist
