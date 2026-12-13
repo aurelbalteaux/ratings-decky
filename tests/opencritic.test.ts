@@ -180,4 +180,20 @@ describe('fetchOpencriticRating', () => {
       'https://api.opencritic.com/api/meta/search?criteria=Sekiro%3A%20Shadows%20Die%20Twice'
     )
   })
+
+  it('picks the remake entry matching the Steam release year (Resident Evil 4)', async () => {
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ '2050650': { data: { name: 'Resident Evil 4', release_date: { date: '23 Mar, 2023' } } } })
+    )
+    mockFetch.mockResolvedValueOnce(makeResponse([
+      { id: 3227, name: 'Resident Evil 4', dist: 0, relation: 'game' },
+      { id: 12198, name: 'Resident Evil 4 VR', dist: 0.16, relation: 'game' },
+      { id: 14200, name: 'Resident Evil 4 (2023)', dist: 0.24, relation: 'game' },
+    ]))
+    mockFetch.mockResolvedValueOnce(makeResponse({ topCriticScore: 92.4, url: '/game/14200/resident-evil-4-2023' }))
+
+    const result = await fetchOpencriticRating('2050650')
+    expect(result.score).toBe(92)
+    expect(mockFetch.mock.calls[2][0]).toBe('https://api.opencritic.com/api/game/14200')
+  })
 })

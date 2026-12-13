@@ -1,34 +1,45 @@
 import { fetchNoCors } from '@decky/api'
 
+export type SteamGameInfo = { name: string; year: number | null }
+
 // In-memory cache for the current session — keyed by appId.
 // Avoids redundant Steam API calls when multiple rating providers need the game name.
-const gameNameCache = new Map<string, string | null>()
+const gameInfoCache = new Map<string, SteamGameInfo | null>()
 
 // In-flight promise cache — prevents duplicate concurrent requests for the same appId.
-const inFlight = new Map<string, Promise<string | null>>()
+const inFlight = new Map<string, Promise<SteamGameInfo | null>>()
+
+// Pulls the year out of Steam's release date ("23 Mar, 2023", "Mar 23, 2023", "Q1 2024").
+export function parseReleaseYear(date: unknown): number | null {
+  const years = typeof date === 'string' ? date.match(/\b(?:19|20)\d{2}\b/g) : null
+  return years ? Number(years[years.length - 1]) : null
+}
 
 /**
- * Returns the game name for the given Steam appId.
+ * Returns the game name and release year for the given Steam appId.
  *
  * Results are cached in memory for the lifetime of the plugin session.
  * Concurrent calls for the same appId share a single in-flight request.
  */
-export async function fetchSteamGameName(appId: string): Promise<string | null> {
-  if (gameNameCache.has(appId)) return gameNameCache.get(appId)!
+export async function fetchSteamGameInfo(appId: string): Promise<SteamGameInfo | null> {
+  if (gameInfoCache.has(appId)) return gameInfoCache.get(appId)!
 
   const existing = inFlight.get(appId)
   if (existing) return existing
 
-  const request = (async (): Promise<string | null> => {
+  const request = (async (): Promise<SteamGameInfo | null> => {
     try {
       const resp = await fetchNoCors(
-        `https://store.steampowered.com/api/appdetails?appids=${appId}&filters=basic`,
+        `https://store.steampowered.com/api/appdetails?appids=${appId}&filters=basic,release_date`,
         { method: 'GET' }
       )
       const data = await resp.json()
-      const name: string | null = data?.[appId]?.data?.name ?? null
-      gameNameCache.set(appId, name)
-      return name
+      const appData = data?.[appId]?.data
+      const info: SteamGameInfo | null = appData?.name
+        ? { name: appData.name, year: parseReleaseYear(appData.release_date?.date) }
+        : null
+      gameInfoCache.set(appId, info)
+      return info
     } catch {
       // Don't cache failures (e.g. Steam rate-limiting): a later visit should retry.
       return null
@@ -41,8 +52,13 @@ export async function fetchSteamGameName(appId: string): Promise<string | null> 
   return request
 }
 
+/** Returns the game name for the given Steam appId (see fetchSteamGameInfo). */
+export async function fetchSteamGameName(appId: string): Promise<string | null> {
+  return (await fetchSteamGameInfo(appId))?.name ?? null
+}
+
 /** Clears the in-memory game name cache (useful in tests). */
 export function clearSteamGameNameCache(): void {
-  gameNameCache.clear()
+  gameInfoCache.clear()
   inFlight.clear()
 }

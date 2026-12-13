@@ -1,10 +1,10 @@
 import { fetchNoCors } from '@decky/api'
 import { RatingResult } from './types'
-import { sanitizeName, nameCandidates, searchQuery } from '../utils'
+import { nameCandidates, searchQuery, pickMatch } from '../utils'
 import { getCached, setCache } from '../cache'
-import { fetchSteamGameName } from './steamApi'
+import { fetchSteamGameInfo, parseReleaseYear } from './steamApi'
 
-async function searchMetacritic(name: string): Promise<any | null> {
+async function searchMetacritic(name: string, year: number | null): Promise<any | null> {
   const encoded = encodeURIComponent(searchQuery(name))
   const resp = await fetchNoCors(
     `https://backend.metacritic.com/finder/metacritic/autosuggest/${encoded}`,
@@ -12,17 +12,17 @@ async function searchMetacritic(name: string): Promise<any | null> {
   )
   const data = await resp.json()
   const items: any[] = data?.data?.items ?? []
-  const normalizedName = sanitizeName(name)
-  return items.find((i: any) => i.type === 'game-title' && sanitizeName(i.title ?? '') === normalizedName) ?? null
+  const games = items.filter((i: any) => i.type === 'game-title')
+  return pickMatch(games, name, year, (i: any) => i.title ?? '', (i: any) => i.premiereYear)
 }
 
-async function fetchMetacriticFallback(gameName: string): Promise<RatingResult | null> {
+async function fetchMetacriticFallback(gameName: string, year: number | null): Promise<RatingResult | null> {
   const fallbackUrl = 'https://www.metacritic.com/'
   try {
     // Try the full Steam name first, then without an edition suffix ("- GOTY Edition").
     let best: any | null = null
     for (const candidate of nameCandidates(gameName)) {
-      best = await searchMetacritic(candidate)
+      best = await searchMetacritic(candidate, year)
       if (best) break
     }
     if (!best) return null
@@ -44,7 +44,7 @@ export async function fetchMetacriticRating(appId: string): Promise<RatingResult
 
   try {
     const resp = await fetchNoCors(
-      `https://store.steampowered.com/api/appdetails?appids=${appId}&filters=metacritic`,
+      `https://store.steampowered.com/api/appdetails?appids=${appId}&filters=metacritic,release_date`,
       { method: 'GET' }
     )
     const data = await resp.json()
@@ -58,9 +58,11 @@ export async function fetchMetacriticRating(appId: string): Promise<RatingResult
 
     if (score === null || url === null) {
       // Fallback: search backend.metacritic.com by game name
-      const gameName = appData?.data?.name ?? (await fetchSteamGameName(appId))
+      const info = appData?.data?.name ? null : await fetchSteamGameInfo(appId)
+      const gameName = appData?.data?.name ?? info?.name
+      const year = parseReleaseYear(appData?.data?.release_date?.date) ?? info?.year ?? null
       if (gameName) {
-        const fallbackResult = await fetchMetacriticFallback(gameName)
+        const fallbackResult = await fetchMetacriticFallback(gameName, year)
         if (fallbackResult) {
           await setCache(appId, 'metacritic', fallbackResult)
           return fallbackResult

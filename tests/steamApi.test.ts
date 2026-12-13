@@ -5,7 +5,7 @@ vi.mock('@decky/api', () => ({
 }))
 
 import { fetchNoCors } from '@decky/api'
-import { fetchSteamGameName, clearSteamGameNameCache } from '../src/ratings/steamApi'
+import { fetchSteamGameName, fetchSteamGameInfo, parseReleaseYear, clearSteamGameNameCache } from '../src/ratings/steamApi'
 
 const mockFetch = fetchNoCors as ReturnType<typeof vi.fn>
 
@@ -48,11 +48,11 @@ describe('fetchSteamGameName', () => {
     expect(await fetchSteamGameName('222')).toBe('Retry Game')
   })
 
-  it('uses the correct Steam appdetails URL with filters=basic', async () => {
+  it('uses the correct Steam appdetails URL with filters=basic,release_date', async () => {
     mockFetch.mockResolvedValueOnce(makeResponse({ '440': { data: { name: 'Team Fortress 2' } } }))
     await fetchSteamGameName('440')
     expect(mockFetch).toHaveBeenCalledWith(
-      'https://store.steampowered.com/api/appdetails?appids=440&filters=basic',
+      'https://store.steampowered.com/api/appdetails?appids=440&filters=basic,release_date',
       { method: 'GET' }
     )
   })
@@ -109,5 +109,27 @@ describe('clearSteamGameNameCache', () => {
     clearSteamGameNameCache()
     await fetchSteamGameName('570')
     expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('parseReleaseYear', () => {
+  it.each([
+    ['23 Mar, 2023', 2023],
+    ['Mar 23, 2023', 2023],
+    ['Q1 2024', 2024],
+    ['2019', 2019],
+    ['Coming soon', null],
+    [undefined, null],
+  ])('parses %s', (date, year) => {
+    expect(parseReleaseYear(date)).toBe(year)
+  })
+})
+
+describe('fetchSteamGameInfo', () => {
+  it('returns the name and release year', async () => {
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ '2050650': { data: { name: 'Resident Evil 4', release_date: { date: '23 Mar, 2023' } } } })
+    )
+    expect(await fetchSteamGameInfo('2050650')).toEqual({ name: 'Resident Evil 4', year: 2023 })
   })
 })

@@ -229,4 +229,18 @@ describe('strDist via fetchMetacriticFallback', () => {
     expect(result.score).toBe(88)
     expect(result.url).toBe('https://www.metacritic.com/game/sekiro-shadows-die-twice/')
   })
+
+  it('picks the fallback result whose premiereYear matches the Steam release year', async () => {
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ '950': { success: true, data: { name: 'Remade Game', release_date: { date: '1 Jan, 2023' } } } })
+    )
+    mockFetch.mockResolvedValueOnce(makeResponse({ data: { items: [
+      { type: 'game-title', title: 'Remade Game', premiereYear: 2005, criticScoreSummary: { score: 96 }, slug: 'remade-game-2005' },
+      { type: 'game-title', title: 'Remade Game', premiereYear: 2023, criticScoreSummary: { score: 93 }, slug: 'remade-game' },
+    ] } }))
+
+    const result = await fetchMetacriticRating('950')
+    expect(result.score).toBe(93)
+    expect(result.url).toBe('https://www.metacritic.com/game/remade-game/')
+  })
 })

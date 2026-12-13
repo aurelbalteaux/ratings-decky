@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sanitizeName, stripEdition, searchQuery, nameCandidates } from '../src/utils'
+import { sanitizeName, stripEdition, searchQuery, nameCandidates, pickMatch } from '../src/utils'
 
 describe('sanitizeName', () => {
   it('lowercases the input', () => {
@@ -88,5 +88,34 @@ describe('nameCandidates', () => {
 
   it('returns only the name when there is no suffix', () => {
     expect(nameCandidates('Celeste')).toEqual(['Celeste'])
+  })
+})
+
+describe('pickMatch', () => {
+  const byName = (r: { name: string }) => r.name
+  const byYear = (r: { year?: number }) => r.year
+
+  it('prefers "<name> (<year>)" for a remake that shares the original title', () => {
+    const results = [{ name: 'Resident Evil 4' }, { name: 'Resident Evil 4 VR' }, { name: 'Resident Evil 4 (2023)' }]
+    expect(pickMatch(results, 'Resident Evil 4', 2023, byName)?.name).toBe('Resident Evil 4 (2023)')
+  })
+
+  it("prefers the exact-name result with Steam's release year", () => {
+    const results = [{ name: 'Resident Evil 4', year: 2005 }, { name: 'Resident Evil 4', year: 2023 }]
+    expect(pickMatch(results, 'Resident Evil 4', 2023, byName, byYear)?.year).toBe(2023)
+  })
+
+  it('falls back to the first exact match when no year matches (e.g. later PC port)', () => {
+    const results = [{ name: 'Persona 5 Royal', year: 2020 }]
+    expect(pickMatch(results, 'Persona 5 Royal', 2022, byName, byYear)?.name).toBe('Persona 5 Royal')
+  })
+
+  it('ignores the year when it is unknown', () => {
+    const results = [{ name: 'Resident Evil 4' }, { name: 'Resident Evil 4 (2023)' }]
+    expect(pickMatch(results, 'Resident Evil 4', null, byName)?.name).toBe('Resident Evil 4')
+  })
+
+  it('returns null when nothing matches', () => {
+    expect(pickMatch([{ name: 'Resident Evil 5' }], 'Resident Evil 4', 2023, byName)).toBeNull()
   })
 })

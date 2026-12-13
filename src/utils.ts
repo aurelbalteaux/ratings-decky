@@ -34,3 +34,31 @@ export function nameCandidates(name: string): string[] {
   const base = stripEdition(name)
   return base && sanitizeName(base) !== sanitizeName(name) ? [name, base] : [name]
 }
+
+// Picks the search result for `name`, preferring the same release as on Steam.
+// Remakes often share the original's title, and review sites tell them apart
+// by year: Steam's 2023 "Resident Evil 4" is OpenCritic's "Resident Evil 4 (2023)",
+// not its older "Resident Evil 4". Order of preference:
+//   1. a result named "<name> (<year>)"
+//   2. an exact-name result whose own release year (if known) is <year>
+//   3. the first exact-name result
+export function pickMatch<T>(
+  results: T[],
+  name: string,
+  year: number | null,
+  getName: (r: T) => string,
+  getYear?: (r: T) => number | null | undefined,
+): T | null {
+  const target = sanitizeName(name)
+  if (year !== null) {
+    const withYear = sanitizeName(`${name} (${year})`)
+    const named = results.find((r) => sanitizeName(getName(r)) === withYear)
+    if (named) return named
+  }
+  const exact = results.filter((r) => sanitizeName(getName(r)) === target)
+  if (year !== null && getYear) {
+    const sameYear = exact.find((r) => getYear(r) === year)
+    if (sameYear) return sameYear
+  }
+  return exact[0] ?? null
+}
