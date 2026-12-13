@@ -1,10 +1,10 @@
 import { fetchNoCors } from '@decky/api'
 import { RatingResult } from './types'
-import { nameCandidates, searchQuery, pickMatch } from '../utils'
+import { nameCandidates, searchQuery, pickMatch, isNearMatch, nearYear } from '../utils'
 import { getCached, setCache } from '../cache'
 import { fetchSteamGameInfo, parseReleaseYear } from './steamApi'
 
-async function searchMetacritic(name: string, year: number | null): Promise<any | null> {
+async function searchMetacritic(name: string): Promise<any[]> {
   const encoded = encodeURIComponent(searchQuery(name))
   const resp = await fetchNoCors(
     `https://backend.metacritic.com/finder/metacritic/autosuggest/${encoded}`,
@@ -12,8 +12,7 @@ async function searchMetacritic(name: string, year: number | null): Promise<any 
   )
   const data = await resp.json()
   const items: any[] = data?.data?.items ?? []
-  const games = items.filter((i: any) => i.type === 'game-title')
-  return pickMatch(games, name, year, (i: any) => i.title ?? '', (i: any) => i.premiereYear)
+  return items.filter((i: any) => i.type === 'game-title')
 }
 
 async function fetchMetacriticFallback(gameName: string, year: number | null): Promise<RatingResult | null> {
@@ -21,9 +20,19 @@ async function fetchMetacriticFallback(gameName: string, year: number | null): P
   try {
     // Try the full Steam name first, then without an edition suffix ("- GOTY Edition").
     let best: any | null = null
+    const searched: { candidate: string; games: any[] }[] = []
     for (const candidate of nameCandidates(gameName)) {
-      best = await searchMetacritic(candidate, year)
+      const games = await searchMetacritic(candidate)
+      searched.push({ candidate, games })
+      best = pickMatch(games, candidate, year, (i: any) => i.title ?? '', (i: any) => i.premiereYear)
       if (best) break
+    }
+    // No exact match: accept a one-letter slip in one word, but only from the Steam year
+    if (!best && year !== null) {
+      for (const { candidate, games } of searched) {
+        best = games.find((i: any) => isNearMatch(i.title ?? '', candidate) && nearYear(i.premiereYear, year)) ?? null
+        if (best) break
+      }
     }
     if (!best) return null
     const rawScore = best?.criticScoreSummary?.score

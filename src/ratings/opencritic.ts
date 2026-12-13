@@ -1,6 +1,6 @@
 import { fetchNoCors } from '@decky/api'
 import { RatingResult } from './types'
-import { nameCandidates, searchQuery, pickMatch, isRerelease, nearYear } from '../utils'
+import { nameCandidates, searchQuery, pickMatch, isRerelease, isNearMatch, nearYear } from '../utils'
 import { getCached, setCache } from '../cache'
 import { fetchSteamGameInfo, parseReleaseYear } from './steamApi'
 
@@ -35,14 +35,34 @@ export async function fetchOpencriticRating(appId: string): Promise<RatingResult
     // first). Try the full Steam name first, then without an edition suffix ("- GOTY Edition").
     let best: SearchResult | null = null
     let matchedName = info.name
+    let game: any = null
+    const searched: { candidate: string; games: SearchResult[] }[] = []
     for (const candidate of nameCandidates(info.name)) {
-      best = pickMatch(await searchGames(candidate), candidate, info.year, (r) => r.name)
+      const games = await searchGames(candidate)
+      searched.push({ candidate, games })
+      best = pickMatch(games, candidate, info.year, (r) => r.name)
       if (best) { matchedName = candidate; break }
+    }
+
+    // Step 2b: no exact match. Accept a one-letter slip in one word (OpenCritic lists
+    // "Eiyuden Chronicles: Hundred Heroes"), but only if it came out the Steam year.
+    if (!best && info.year !== null) {
+      nearSearch: for (const { candidate, games } of searched) {
+        for (const r of games.filter((g) => isNearMatch(g.name, candidate)).slice(0, 2)) {
+          const details = await ocFetch(`https://api.opencritic.com/api/game/${r.id}`)
+          if (nearYear(parseReleaseYear(details?.firstReleaseDate), info.year)) {
+            best = r
+            game = details
+            matchedName = candidate
+            break nearSearch
+          }
+        }
+      }
     }
     if (!best) return { ...fallback, error: 'Not found on OpenCritic' }
 
-    // Step 3: fetch full game details
-    let game = await ocFetch(`https://api.opencritic.com/api/game/${best.id}`)
+    // Step 3: fetch full game details (unless the near-match check already did)
+    game ??= await ocFetch(`https://api.opencritic.com/api/game/${best.id}`)
 
     // Step 4: if that entry came out years apart from the Steam release, Steam may sell a
     // re-release under the plain title (Steam's 2022 "FINAL FANTASY VI" is OpenCritic's

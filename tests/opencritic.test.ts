@@ -247,4 +247,44 @@ describe('fetchOpencriticRating', () => {
     expect(result.score).toBe(93)
     expect(mockFetch).toHaveBeenCalledTimes(3)
   })
+
+  it('accepts a one-letter slip in the OpenCritic title when the year matches (Eiyuden Chronicle)', async () => {
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ '1658280': { data: { name: 'Eiyuden Chronicle: Hundred Heroes', release_date: { date: '23 Apr, 2024' } } } })
+    )
+    mockFetch.mockResolvedValueOnce(makeResponse([
+      { id: 16605, name: 'Eiyuden Chronicles: Hundred Heroes', dist: 0.06, relation: 'game' },
+      { id: 13113, name: 'Eiyuden Chronicle: Rising', dist: 0.54, relation: 'game' },
+    ]))
+    mockFetch.mockResolvedValueOnce(makeResponse({
+      firstReleaseDate: '2024-04-23T00:00:00.000Z', topCriticScore: 78.4,
+      url: 'https://opencritic.com/game/16605/eiyuden-chronicles-hundred-heroes',
+    }))
+
+    const result = await fetchOpencriticRating('1658280')
+    expect(result.score).toBe(78)
+    // details reused from the year check
+    expect(mockFetch).toHaveBeenCalledTimes(3)
+  })
+
+  it('rejects a near-match title from a different year', async () => {
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ '700': { data: { name: 'Dark Soul', release_date: { date: '1 Jan, 2024' } } } })
+    )
+    mockFetch.mockResolvedValueOnce(makeResponse([{ id: 1, name: 'Dark Souls', dist: 0.1, relation: 'game' }]))
+    mockFetch.mockResolvedValueOnce(makeResponse({ firstReleaseDate: '2011-10-04T00:00:00.000Z', topCriticScore: 89 }))
+
+    const result = await fetchOpencriticRating('700')
+    expect(result.score).toBeNull()
+    expect(result.error).toBe('Not found on OpenCritic')
+  })
+
+  it('does not try near matches without a Steam release year', async () => {
+    mockFetch.mockResolvedValueOnce(makeResponse({ '701': { data: { name: 'Dark Soul' } } }))
+    mockFetch.mockResolvedValueOnce(makeResponse([{ id: 1, name: 'Dark Souls', dist: 0.1, relation: 'game' }]))
+
+    const result = await fetchOpencriticRating('701')
+    expect(result.error).toBe('Not found on OpenCritic')
+    expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sanitizeName, stripEdition, searchQuery, nameCandidates, pickMatch, isRerelease } from '../src/utils'
+import { sanitizeName, stripEdition, searchQuery, nameCandidates, pickMatch, isRerelease, isNearMatch } from '../src/utils'
 
 describe('sanitizeName', () => {
   it('lowercases the input', () => {
@@ -164,5 +164,25 @@ describe('pickMatch (re-releases)', () => {
   it('never picks a re-release without year information', () => {
     const results = [{ name: 'Final Fantasy VI' }, { name: 'Final Fantasy VI Pixel Remaster' }]
     expect(pickMatch(results, 'FINAL FANTASY VI', 2022, byName)?.name).toBe('Final Fantasy VI')
+  })
+})
+
+describe('isNearMatch', () => {
+  it.each([
+    ['Eiyuden Chronicles: Hundred Heroes', 'Eiyuden Chronicle: Hundred Heroes', true],
+    ['Star Wars Outlaw', 'Star Wars Outlaws', true],
+    ['Colour Quest', 'Color Quest', true],
+    ['Final Fantasy V', 'Final Fantasy VI', false],
+    ['Portal', 'Portal 2', false],
+    ['Hades', 'Hades II', false],
+    ['Persona 4 Golden', 'Persona 5 Golden', false],
+    ['Dark Souls', 'Dark Soul', true],
+    ['Dark Soul Remastered', 'Dark Souls Remastered Edition', false],
+    ['Mega Man X', 'Mega Man Z', false],
+    ['It Takes Two', 'Is Takes Two', false],
+    ['Eiyuden Chronicle: Hundred Heroes', 'Eiyuden Chronicle: Hundred Heroes', false],
+    ['Eiyuden Chronicles: Hundred Hero', 'Eiyuden Chronicle: Hundred Heroes', false],
+  ])('%s vs %s -> %s', (result, name, expected) => {
+    expect(isNearMatch(result, name)).toBe(expected)
   })
 })

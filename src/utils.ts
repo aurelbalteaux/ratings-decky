@@ -83,3 +83,33 @@ export function pickMatch<T>(
   }
   return exact[0] ?? null
 }
+
+// True when a and b differ by at most one inserted, deleted or substituted letter.
+function editDistanceAtMost1(a: string, b: string): boolean {
+  if (a === b) return true
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  while (i < a.length && i < b.length && a[i] === b[i]) i++
+  // Same length: one substitution; otherwise one insertion/deletion
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1)
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1)
+}
+
+const NUMERAL = /^(?:\d+|[ivx]+)$/
+
+// True when `resultName` is `name` with a one-letter slip in a single word, e.g.
+// OpenCritic's "Eiyuden Chronicles: Hundred Heroes" for Steam's "Eiyuden Chronicle:
+// Hundred Heroes". Numbers and roman numerals never count ("Final Fantasy V" is not
+// "Final Fantasy VI"). Callers must also check the release year before trusting it.
+export function isNearMatch(resultName: string, name: string): boolean {
+  const a = sanitizeName(resultName).split(' ')
+  const b = sanitizeName(name).split(' ')
+  if (a.length !== b.length) return false
+  const differing = a.map((w, i) => [w, b[i]]).filter(([x, y]) => x !== y)
+  if (differing.length !== 1) return false
+  const [x, y] = differing[0]
+  if (NUMERAL.test(x) || NUMERAL.test(y)) return false
+  // Very short words are too ambiguous ("war" vs "wars" is fine, "it" vs "is" is not)
+  if (Math.min(x.length, y.length) < 3) return false
+  return editDistanceAtMost1(x, y)
+}

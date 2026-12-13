@@ -257,4 +257,18 @@ describe('strDist via fetchMetacriticFallback', () => {
     expect(result.score).toBe(87)
     expect(result.url).toBe('https://www.metacritic.com/game/final-fantasy-vi-pixel-remaster/')
   })
+
+  it('accepts a one-letter slip in the fallback title only when premiereYear matches', async () => {
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ '960': { success: true, data: { name: 'Typo Chronicle', release_date: { date: '1 Jan, 2024' } } } })
+    )
+    mockFetch.mockResolvedValueOnce(makeResponse({ data: { items: [
+      { type: 'game-title', title: 'Typo Chronicles', premiereYear: 2015, criticScoreSummary: { score: 60 }, slug: 'old' },
+      { type: 'game-title', title: 'Typo Chronicles', premiereYear: 2024, criticScoreSummary: { score: 81 }, slug: 'typo-chronicles' },
+    ] } }))
+
+    const result = await fetchMetacriticRating('960')
+    expect(result.score).toBe(81)
+    expect(result.url).toBe('https://www.metacritic.com/game/typo-chronicles/')
+  })
 })
