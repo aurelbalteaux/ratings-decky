@@ -6,6 +6,8 @@ const ARTICLES = new Set(['the', 'a', 'an'])
 // "NieR:Automata™" and "Nier: Automata" both become "nier automata".
 export function sanitizeName(name: string): string {
   return name
+    // A platform tag on the review site's title: "Danganronpa 2: Goodbye Despair (PC Edition)"
+    .replace(/\s*\((?:pc|windows|steam)(?:\s+(?:edition|version))?\)\s*$/i, '')
     .replace(/[™®©'’`]/g, '')
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
@@ -23,7 +25,7 @@ export function sanitizeName(name: string): string {
 // Edition/re-release suffixes that Steam often appends but review sites list
 // under the base game, e.g. "Sekiro™: Shadows Die Twice - GOTY Edition".
 const EDITION_SUFFIX =
-  /\s*[-–—:]?\s*(?:the\s+)?(?:game\s+of\s+the\s+year(?:\s+edition)?|goty(?:\s+edition)?|[\w'’]+\s+edition|director['’]?s\s+cut|remastered)\s*$/i
+  /\s*[-–—:]?\s*(?:the\s+)?(?:game\s+of\s+the\s+year(?:\s+edition)?|goty(?:\s+edition)?|[\w'’]+\s+edition|director['’]?s\s+cut|final\s+cut|remastered)\s*$/i
 
 // Returns the name without a trailing edition suffix, or null if there is none.
 export function stripEdition(name: string): string | null {

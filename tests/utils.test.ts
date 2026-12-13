@@ -224,3 +224,20 @@ describe('nameCandidates (regional titles)', () => {
     ])
   })
 })
+
+describe('platform tags and Final Cut', () => {
+  it('ignores a platform tag at the end of a title', () => {
+    expect(sanitizeName('Danganronpa 2: Goodbye Despair (PC Edition)')).toBe(sanitizeName('Danganronpa 2: Goodbye Despair'))
+    expect(sanitizeName('Some Game (PC)')).toBe(sanitizeName('Some Game'))
+    expect(sanitizeName('Some Game (Steam Edition)')).toBe(sanitizeName('Some Game'))
+  })
+
+  it('keeps other parentheses', () => {
+    expect(sanitizeName('Resident Evil 4 (2005)')).not.toBe(sanitizeName('Resident Evil 4'))
+  })
+
+  it('treats "Final Cut" as an edition suffix', () => {
+    expect(stripEdition('Tunguska: The Visitation - Final Cut')).toBe('Tunguska: The Visitation')
+    expect(stripEdition('Disco Elysium - The Final Cut')).toBe('Disco Elysium')
+  })
+})

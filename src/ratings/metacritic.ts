@@ -2,7 +2,7 @@ import { fetchNoCors } from '@decky/api'
 import { RatingResult } from './types'
 import { nameCandidates, searchQuery, pickMatch, isNearMatch, nearYear } from '../utils'
 import { getCached, setCache } from '../cache'
-import { fetchSteamGameInfo, parseReleaseYear } from './steamApi'
+import { fetchSteamGameInfo, parseReleaseYear, getLibraryName } from './steamApi'
 
 async function searchMetacritic(name: string): Promise<any[]> {
   const encoded = encodeURIComponent(searchQuery(name))
@@ -58,7 +58,14 @@ export async function fetchMetacriticRating(appId: string): Promise<RatingResult
     )
     const data = await resp.json()
     const appData = data?.[appId]
-    if (!appData?.success) return { ...fallback, error: 'App not found' }
+    if (!appData?.success) {
+      // No store page (delisted game): search by the name the library shows, if known
+      const libraryName = getLibraryName(appId)
+      if (!libraryName) return { ...fallback, error: 'App not found' }
+      const result = (await fetchMetacriticFallback(libraryName, null)) ?? fallback
+      await setCache(appId, 'metacritic', result)
+      return result
+    }
 
     const metacritic = appData?.data?.metacritic
     const rawScore = metacritic?.score

@@ -15,13 +15,37 @@ export function parseReleaseYear(date: unknown): number | null {
   return years ? Number(years[years.length - 1]) : null
 }
 
+// Names the library shows, for games whose store page is gone (delisted or region
+// locked): Steam's store API then returns nothing, but the library still has the name.
+const libraryNames = new Map<string, string>()
+
+/** Remembers the name the library shows for an app (used when the store has no data). */
+export function setLibraryName(appId: string, name: string | null | undefined): void {
+  if (name) libraryNames.set(appId, name)
+}
+
+/** The name the library shows for an app, if known. */
+export function getLibraryName(appId: string): string | null {
+  return libraryNames.get(appId) ?? null
+}
+
 /**
- * Returns the game name and release year for the given Steam appId.
- *
- * Results are cached in memory for the lifetime of the plugin session.
- * Concurrent calls for the same appId share a single in-flight request.
+ * Returns the game name and release year for the given Steam appId. When the store has
+ * no data (delisted game), falls back to the library's name, with no year.
  */
 export async function fetchSteamGameInfo(appId: string): Promise<SteamGameInfo | null> {
+  const fromStore = await fetchStoreGameInfo(appId)
+  if (fromStore) return fromStore
+  // Only when the store answered "no data": a failed request isn't cached, and must
+  // not fall back (the name would come without a year and could match the wrong release)
+  const storeAnswered = gameInfoCache.has(appId)
+  const name = getLibraryName(appId)
+  return storeAnswered && name ? { name, year: null } : null
+}
+
+// Store name and release year. Cached in memory for the plugin session; concurrent
+// calls for the same appId share a single in-flight request.
+async function fetchStoreGameInfo(appId: string): Promise<SteamGameInfo | null> {
   if (gameInfoCache.has(appId)) return gameInfoCache.get(appId)!
 
   const existing = inFlight.get(appId)
@@ -61,4 +85,5 @@ export async function fetchSteamGameName(appId: string): Promise<string | null> 
 export function clearSteamGameNameCache(): void {
   gameInfoCache.clear()
   inFlight.clear()
+  libraryNames.clear()
 }

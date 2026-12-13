@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { clearCache } from '../src/cache'
-import { clearSteamGameNameCache } from '../src/ratings/steamApi'
+import { clearSteamGameNameCache, setLibraryName } from '../src/ratings/steamApi'
 
 vi.mock('@decky/api', () => ({
   fetchNoCors: vi.fn(),
@@ -270,5 +270,16 @@ describe('strDist via fetchMetacriticFallback', () => {
     const result = await fetchMetacriticRating('960')
     expect(result.score).toBe(81)
     expect(result.url).toBe('https://www.metacritic.com/game/typo-chronicles/')
+  })
+
+  it('searches by the library name when the game has no store page (delisted)', async () => {
+    setLibraryName('9930', 'Test Drive Unlimited 2')
+    mockFetch.mockResolvedValueOnce(makeResponse({ '9930': { success: false } }))
+    mockFetch.mockResolvedValueOnce(makeResponse({ data: { items: [
+      { type: 'game-title', title: 'Test Drive Unlimited 2', premiereYear: 2011, criticScoreSummary: { score: 72 }, slug: 'test-drive-unlimited-2' },
+    ] } }))
+    const result = await fetchMetacriticRating('9930')
+    expect(result.score).toBe(72)
+    expect(result.url).toBe('https://www.metacritic.com/game/test-drive-unlimited-2/')
   })
 })

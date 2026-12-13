@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { clearCache } from '../src/cache'
-import { clearSteamGameNameCache } from '../src/ratings/steamApi'
+import { clearSteamGameNameCache, setLibraryName } from '../src/ratings/steamApi'
 
 vi.mock('@decky/api', () => ({
   fetchNoCors: vi.fn(),
@@ -286,5 +286,14 @@ describe('fetchOpencriticRating', () => {
     const result = await fetchOpencriticRating('701')
     expect(result.error).toBe('Not found on OpenCritic')
     expect(mockFetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('searches by the library name when the game has no store page (delisted)', async () => {
+    setLibraryName('368420', 'Mirage: Arcane Warfare')
+    mockFetch.mockResolvedValueOnce(makeResponse({ '368420': { success: false } }))
+    mockFetch.mockResolvedValueOnce(makeResponse([{ id: 4000, name: 'Mirage: Arcane Warfare', dist: 0, relation: 'game' }]))
+    mockFetch.mockResolvedValueOnce(makeResponse({ firstReleaseDate: '2017-05-23T00:00:00.000Z', topCriticScore: 74, url: 'https://opencritic.com/game/4000/mirage' }))
+    const result = await fetchOpencriticRating('368420')
+    expect(result.score).toBe(74)
   })
 })
