@@ -258,6 +258,18 @@ describe('strDist via fetchMetacriticFallback', () => {
     expect(result.url).toBe('https://www.metacritic.com/game/final-fantasy-vi-pixel-remaster/')
   })
 
+  it('matches a title Steam suffixes with "(year)" by that year', async () => {
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ '42680': { success: true, data: { name: 'Call of Duty®: Modern Warfare® 3 (2011)', release_date: { date: '8 Nov, 2011' } } } })
+    )
+    mockFetch.mockResolvedValueOnce(makeResponse({ data: { items: [
+      { type: 'game-title', title: 'Call of Duty: Modern Warfare III', premiereYear: 2023, criticScoreSummary: { score: 56 }, slug: 'mw3-2023' },
+      { type: 'game-title', title: 'Call of Duty: Modern Warfare 3', premiereYear: 2011, criticScoreSummary: { score: 78 }, slug: 'call-of-duty-modern-warfare-3' },
+    ] } }))
+    const result = await fetchMetacriticRating('42680')
+    expect(result.score).toBe(78)
+  })
+
   it('accepts a one-letter slip in the fallback title only when premiereYear matches', async () => {
     mockFetch.mockResolvedValueOnce(
       makeResponse({ '960': { success: true, data: { name: 'Typo Chronicle', release_date: { date: '1 Jan, 2024' } } } })

@@ -1,14 +1,21 @@
 const ARTICLES = new Set(['the', 'a', 'an'])
 
+const ROMAN_NUMERALS: Record<string, string> = {
+  ii: '2', iii: '3', iv: '4', vi: '6', vii: '7', viii: '8', ix: '9',
+  xi: '11', xii: '12', xiii: '13', xiv: '14', xv: '15', xvi: '16', xvii: '17', xviii: '18', xix: '19', xx: '20',
+}
+
 // Normalizes a game name for comparison: strips accents, trademark symbols and
 // apostrophes, turns any other punctuation into a word break, drops articles
-// ("the", "a", "an"), and lowercases.
+// ("the", "a", "an"), writes roman numerals from II up as digits, and lowercases.
 // "NieR:Automata™" and "Nier: Automata" both become "nier automata".
 export function sanitizeName(name: string): string {
   return name
     // A platform tag on the review site's title: "Danganronpa 2: Goodbye Despair (PC Edition)"
     .replace(/\s*\((?:pc|windows|steam)(?:\s+(?:edition|version))?\)\s*$/i, '')
     .replace(/[™®©'’`]/g, '')
+    // "Tales & Tactics" is "Tales And Tactics"
+    .replace(/&/g, ' and ')
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9\s]/gi, ' ')
@@ -19,17 +26,24 @@ export function sanitizeName(name: string): string {
     // Articles are dropped: OpenCritic lists Steam's "...: Maiden of Black Water" as
     // "...: Maiden of the Black Water"
     .filter((word, _, words) => !ARTICLES.has(word) || words.every((w) => ARTICLES.has(w)))
+    // Roman numerals from II up count as numbers: "Wolfenstein II" is "Wolfenstein 2".
+    // A lone I, V or X stays a letter ("Mega Man X" is not "Mega Man 10").
+    .map((word) => ROMAN_NUMERALS[word] ?? word)
     .join(' ')
 }
 
 // Edition/re-release suffixes that Steam often appends but review sites list
 // under the base game, e.g. "Sekiro™: Shadows Die Twice - GOTY Edition".
 const EDITION_SUFFIX =
-  /\s*[-–—:]?\s*(?:the\s+)?(?:game\s+of\s+the\s+year(?:\s+edition)?|goty(?:\s+edition)?|[\w'’]+\s+edition|director['’]?s\s+cut|final\s+cut|remastered)\s*$/i
+  /\s*[-–—:]?\s*(?:the\s+)?(?:game\s+of\s+the\s+year(?:\s+edition)?|goty(?:\s+edition)?|[\w'’]+\s+edition|(?:[\w'’]+\s+){1,2}version|director['’]?s\s+cut|final\s+cut|remastered)\s*$/i
+
+// A generic subtitle some review sites leave out: "Odysseus Kosmos and his Robot Quest:
+// Adventure Game" is listed as "Odysseus Kosmos and his Robot Quest".
+const GENERIC_SUBTITLE = /\s*[-–—:]\s*(?:the\s+|an?\s+)?(?:adventure\s+|video\s+)?game\s*$/i
 
 // Returns the name without a trailing edition suffix, or null if there is none.
 export function stripEdition(name: string): string | null {
-  const stripped = name.replace(EDITION_SUFFIX, '').trim()
+  const stripped = name.replace(EDITION_SUFFIX, '').replace(GENERIC_SUBTITLE, '').trim()
   return stripped && stripped !== name.trim() ? stripped : null
 }
 
@@ -39,7 +53,6 @@ export function searchQuery(name: string): string {
   return name.replace(/[™®©]/g, '').replace(/[?!#%/\\]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
-// Names to try, in order: the full Steam name, then without its edition suffix.
 // Steam lists some games under both regional titles: "FATAL FRAME / PROJECT ZERO:
 // Maiden of Black Water". Review sites use one: "Fatal Frame: Maiden of Black Water".
 // Returns each title on its own (the slash needs spaces, so "Fate/stay night" is kept).
@@ -142,4 +155,47 @@ export function isNearMatch(resultName: string, name: string): boolean {
   // Very short words are too ambiguous ("war" vs "wars" is fine, "it" vs "is" is not)
   if (Math.min(x.length, y.length) < 3) return false
   return editDistanceAtMost1(x, y)
+}
+
+const TITLE_YEAR = /\s*\(((?:19|20)\d{2})\)\s*$/
+
+// Steam disambiguates some titles with a year: "Call of Duty: Modern Warfare 3 (2011)".
+// Returns the title without it and the year, or null.
+export function splitTitleYear(name: string): { title: string; year: number } | null {
+  const m = name.match(TITLE_YEAR)
+  return m ? { title: name.slice(0, m.index).trim(), year: Number(m[1]) } : null
+}
+
+// True when `resultName` is `name` without (part of) its series name, the subtitle kept:
+// "Zero Escape: Zero Time Dilemma" is OpenCritic's "Zero Time Dilemma", and "The Dark
+// Pictures Anthology: Man of Medan" is "The Dark Pictures: Man of Medan". The subtitle
+// must be at least two words, and no number may be dropped.
+export function isSeriesDropped(resultName: string, name: string): boolean {
+  const colon = name.indexOf(':')
+  if (colon < 0) return false
+  const head = sanitizeName(name.slice(0, colon)).split(' ').filter(Boolean)
+  const tail = sanitizeName(name.slice(colon + 1))
+  if (tail.split(' ').length < 2) return false
+  const rColon = resultName.indexOf(':')
+  const rHead = rColon < 0 ? [] : sanitizeName(resultName.slice(0, rColon)).split(' ').filter(Boolean)
+  const rTail = sanitizeName(rColon < 0 ? resultName : resultName.slice(rColon + 1))
+  if (rTail !== tail || rHead.length >= head.length) return false
+  // rHead must be head with some words left out, none of them numbers
+  let i = 0
+  for (const word of head) {
+    if (i < rHead.length && rHead[i] === word) i++
+    else if (/\d/.test(word) || NUMERAL.test(word)) return false
+  }
+  return i === rHead.length
+}
+
+// Matches looser than an exact title, trusted only if the result came out in the
+// returned year (give or take one): a one-letter slip, a dropped series name, or the
+// title without Steam's "(year)". Returns null when `resultName` is none of these, or
+// no year is known to check against.
+export function looseMatchYear(resultName: string, name: string, steamYear: number | null): number | null {
+  const titled = splitTitleYear(name)
+  if (titled && sanitizeName(resultName) === sanitizeName(titled.title)) return titled.year
+  if (isNearMatch(resultName, name) || isSeriesDropped(resultName, name)) return steamYear
+  return null
 }

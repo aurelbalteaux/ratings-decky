@@ -267,6 +267,28 @@ describe('fetchOpencriticRating', () => {
     expect(mockFetch).toHaveBeenCalledTimes(3)
   })
 
+  it('matches a title with its series name dropped when the year matches (Zero Time Dilemma)', async () => {
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ '311240': { data: { name: 'Zero Escape: Zero Time Dilemma', release_date: { date: '28 Jun, 2016' } } } })
+    )
+    mockFetch.mockResolvedValueOnce(makeResponse([{ id: 2700, name: 'Zero Time Dilemma', dist: 0.3, relation: 'game' }]))
+    mockFetch.mockResolvedValueOnce(makeResponse({ firstReleaseDate: '2016-06-28T00:00:00.000Z', topCriticScore: 83, url: 'https://opencritic.com/game/2700/zero-time-dilemma' }))
+    const result = await fetchOpencriticRating('311240')
+    expect(result.score).toBe(83)
+    expect(mockFetch).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not take a dropped-series match from a different year', async () => {
+    mockFetch.mockResolvedValueOnce(
+      makeResponse({ '1': { data: { name: 'Series Name: Some Long Title', release_date: { date: '1 Jan, 2024' } } } })
+    )
+    mockFetch.mockResolvedValueOnce(makeResponse([{ id: 5, name: 'Some Long Title', dist: 0.3, relation: 'game' }]))
+    mockFetch.mockResolvedValueOnce(makeResponse({ firstReleaseDate: '2015-01-01T00:00:00.000Z', topCriticScore: 70 }))
+    const result = await fetchOpencriticRating('1')
+    expect(result.score).toBeNull()
+    expect(result.error).toBe('Not found on OpenCritic')
+  })
+
   it('rejects a near-match title from a different year', async () => {
     mockFetch.mockResolvedValueOnce(
       makeResponse({ '700': { data: { name: 'Dark Soul', release_date: { date: '1 Jan, 2024' } } } })

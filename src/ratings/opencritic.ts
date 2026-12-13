@@ -1,6 +1,6 @@
 import { fetchNoCors } from '@decky/api'
 import { RatingResult } from './types'
-import { nameCandidates, searchQuery, pickMatch, isRerelease, isNearMatch, nearYear } from '../utils'
+import { nameCandidates, searchQuery, pickMatch, isRerelease, looseMatchYear, nearYear } from '../utils'
 import { getCached, setCache } from '../cache'
 import { fetchSteamGameInfo, parseReleaseYear } from './steamApi'
 
@@ -44,17 +44,21 @@ export async function fetchOpencriticRating(appId: string): Promise<RatingResult
       if (best) { matchedName = candidate; break }
     }
 
-    // Step 2b: no exact match. Accept a one-letter slip in one word (OpenCritic lists
-    // "Eiyuden Chronicles: Hundred Heroes"), but only if it came out the Steam year.
-    if (!best && info.year !== null) {
-      nearSearch: for (const { candidate, games } of searched) {
-        for (const r of games.filter((g) => isNearMatch(g.name, candidate)).slice(0, 2)) {
-          const details = await ocFetch(`https://api.opencritic.com/api/game/${r.id}`)
-          if (nearYear(parseReleaseYear(details?.firstReleaseDate), info.year)) {
-            best = r
+    // Step 2b: no exact match. Accept a looser one (a one-letter slip, a dropped series
+    // name, the title without Steam's "(year)"), but only if it came out that year.
+    if (!best) {
+      looseSearch: for (const { candidate, games } of searched) {
+        const loose = games
+          .map((g) => ({ g, year: looseMatchYear(g.name, candidate, info.year) }))
+          .filter((x): x is { g: SearchResult; year: number } => x.year !== null)
+          .slice(0, 2)
+        for (const { g, year } of loose) {
+          const details = await ocFetch(`https://api.opencritic.com/api/game/${g.id}`)
+          if (nearYear(parseReleaseYear(details?.firstReleaseDate), year)) {
+            best = g
             game = details
             matchedName = candidate
-            break nearSearch
+            break looseSearch
           }
         }
       }

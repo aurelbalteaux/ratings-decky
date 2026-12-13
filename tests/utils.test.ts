@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sanitizeName, splitRegionalTitles, stripEdition, searchQuery, nameCandidates, pickMatch, isRerelease, isNearMatch } from '../src/utils'
+import { sanitizeName, splitRegionalTitles, stripEdition, searchQuery, nameCandidates, pickMatch, isRerelease, isNearMatch, splitTitleYear, isSeriesDropped, looseMatchYear } from '../src/utils'
 
 describe('sanitizeName', () => {
   it('lowercases the input', () => {
@@ -239,5 +239,62 @@ describe('platform tags and Final Cut', () => {
   it('treats "Final Cut" as an edition suffix', () => {
     expect(stripEdition('Tunguska: The Visitation - Final Cut')).toBe('Tunguska: The Visitation')
     expect(stripEdition('Disco Elysium - The Final Cut')).toBe('Disco Elysium')
+  })
+})
+
+describe('numerals, "&", "Version" and generic subtitles', () => {
+  it('writes roman numerals from II up as digits', () => {
+    expect(sanitizeName('Wolfenstein II: The New Colossus')).toBe(sanitizeName('Wolfenstein 2: The New Colossus'))
+    expect(sanitizeName('Ni no Kuni™ II: Revenant Kingdom')).toBe(sanitizeName('Ni no Kuni 2: Revenant Kingdom'))
+    expect(sanitizeName('FINAL FANTASY VIII')).toBe('final fantasy 8')
+  })
+
+  it('keeps a lone I, V or X as a letter', () => {
+    expect(sanitizeName('Mega Man X')).toBe('mega man x')
+    expect(sanitizeName('Final Fantasy V')).not.toBe(sanitizeName('Final Fantasy 5 something'))
+    expect(sanitizeName('Final Fantasy VI')).not.toBe(sanitizeName('Final Fantasy VII'))
+  })
+
+  it('reads "&" as "and"', () => {
+    expect(sanitizeName('Tales & Tactics')).toBe(sanitizeName('Tales And Tactics'))
+    expect(sanitizeName('Swords & Soldiers HD')).toBe(sanitizeName('Swords and Soldiers HD'))
+  })
+
+  it('strips a "... Version" suffix', () => {
+    expect(stripEdition('METAL GEAR SOLID 3: Snake Eater - Master Collection Version')).toBe('METAL GEAR SOLID 3: Snake Eater')
+  })
+
+  it('strips a generic subtitle only after a separator', () => {
+    expect(stripEdition('Odysseus Kosmos and his Robot Quest: Adventure Game')).toBe('Odysseus Kosmos and his Robot Quest')
+    expect(stripEdition('Stick Fight: The Game')).toBe('Stick Fight')
+    expect(stripEdition('The Game')).toBeNull()
+    expect(stripEdition('Card Game')).toBeNull()
+  })
+})
+
+describe('year-checked loose matches', () => {
+  it('splits a year off the title', () => {
+    expect(splitTitleYear('Call of Duty®: Modern Warfare® 3 (2011)')).toEqual({ title: 'Call of Duty®: Modern Warfare® 3', year: 2011 })
+    expect(splitTitleYear('Risk of Rain')).toBeNull()
+  })
+
+  it('matches a title with its series name dropped', () => {
+    expect(isSeriesDropped('Zero Time Dilemma', 'Zero Escape: Zero Time Dilemma')).toBe(true)
+    expect(isSeriesDropped('The Dark Pictures: Man of Medan', 'The Dark Pictures Anthology: Man of Medan')).toBe(true)
+  })
+
+  it('does not drop a subtitle, a number, or leave a one-word title', () => {
+    expect(isSeriesDropped('Half-Life', 'Half-Life: Opposing Force')).toBe(false)
+    expect(isSeriesDropped('Alyx', 'Half-Life: Alyx')).toBe(false)
+    expect(isSeriesDropped('Wild Terra: New Lands', 'Wild Terra 2: New Lands')).toBe(false)
+    expect(isSeriesDropped('Zero Escape: Zero Time Dilemma', 'Zero Escape: Zero Time Dilemma')).toBe(false)
+  })
+
+  it('returns the year a loose match must have', () => {
+    expect(looseMatchYear('Risk of Rain', 'Risk of Rain (2013)', 2013)).toBe(2013)
+    expect(looseMatchYear('Call of Duty: Modern Warfare 3', 'Call of Duty: Modern Warfare 3 (2011)', null)).toBe(2011)
+    expect(looseMatchYear('Zero Time Dilemma', 'Zero Escape: Zero Time Dilemma', 2016)).toBe(2016)
+    expect(looseMatchYear('Zero Time Dilemma', 'Zero Escape: Zero Time Dilemma', null)).toBeNull()
+    expect(looseMatchYear('Hotline Miami Collection', 'Hotline Miami', 2012)).toBeNull()
   })
 })

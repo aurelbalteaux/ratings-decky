@@ -1,6 +1,6 @@
 import { fetchNoCors } from '@decky/api'
 import { RatingResult } from './types'
-import { nameCandidates, searchQuery, pickMatch, isNearMatch, nearYear } from '../utils'
+import { nameCandidates, searchQuery, pickMatch, looseMatchYear, nearYear } from '../utils'
 import { getCached, setCache } from '../cache'
 import { fetchSteamGameInfo, parseReleaseYear, getLibraryName } from './steamApi'
 
@@ -27,10 +27,14 @@ async function fetchMetacriticFallback(gameName: string, year: number | null): P
       best = pickMatch(games, candidate, year, (i: any) => i.title ?? '', (i: any) => i.premiereYear)
       if (best) break
     }
-    // No exact match: accept a one-letter slip in one word, but only from the Steam year
-    if (!best && year !== null) {
+    // No exact match: accept a looser one (a one-letter slip, a dropped series name, the
+    // title without Steam's "(year)"), but only if it came out that year
+    if (!best) {
       for (const { candidate, games } of searched) {
-        best = games.find((i: any) => isNearMatch(i.title ?? '', candidate) && nearYear(i.premiereYear, year)) ?? null
+        best = games.find((i: any) => {
+          const y = looseMatchYear(i.title ?? '', candidate, year)
+          return y !== null && nearYear(i.premiereYear, y)
+        }) ?? null
         if (best) break
       }
     }
